@@ -1,0 +1,17 @@
+{
+  "name": "KURD MAP",
+  "short_name": "KURD MAP",
+  "description": "Explore Kurdistan and beyond.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0b1714",
+  "theme_color": "#10251f",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

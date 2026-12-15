@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10251f">
+  <meta name="description" content="KURD MAP — explore Kurdistan and beyond.">
+  <title>KURD MAP</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <style>
+    :root{color-scheme:dark;--bg:#0b1714;--panel:#10251f;--panel2:#17332a;--green:#42d392;--muted:#a7bbb2;--line:#29483c}
+    *{box-sizing:border-box} html,body{margin:0;height:100%;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:#f5fbf7}
+    #app{height:100%;display:flex;flex-direction:column}
+    header{padding:calc(12px + env(safe-area-inset-top)) 16px 12px;background:linear-gradient(120deg,#10251f,#183b2e);display:flex;align-items:center;gap:12px;z-index:500}
+    .mark{width:42px;height:42px;border-radius:14px;background:var(--green);display:grid;place-items:center;color:#092018;font-size:23px;font-weight:900}
+    .brand{font-weight:850;letter-spacing:1.4px;font-size:20px}.tag{font-size:11px;color:#b8d4c7;margin-top:2px}
+    .searchrow{display:flex;gap:8px;padding:12px;background:var(--bg);z-index:500}
+    input{min-width:0;flex:1;border:1px solid var(--line);border-radius:13px;padding:13px 14px;background:#14251f;color:white;font-size:15px;outline:none}
+    button{border:0;border-radius:13px;padding:12px 14px;background:var(--green);color:#082018;font-weight:750;font-size:14px}
+    button.secondary{background:var(--panel2);color:#eaf8f0;border:1px solid var(--line)}
+    #map{flex:1;min-height:240px;background:#dce6df}
+    .bottom{padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:var(--bg);z-index:500}
+    .actions{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+    .actions button{padding:11px 6px}
+    #status{font-size:12px;color:var(--muted);padding:9px 2px 0;min-height:28px}
+    .leaflet-control-attribution{font-size:9px!important}
+    @media(min-width:700px){#app{max-width:1100px;margin:auto;height:100dvh;border-left:1px solid var(--line);border-right:1px solid var(--line)}}
+  </style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="mark">K</div>
+    <div><div class="brand">KURD MAP</div><div class="tag">Your Kurdistan. Your roads. Your map.</div></div>
+  </header>
+  <div class="searchrow">
+    <input id="search" type="search" placeholder="Search a city or place…" autocomplete="off">
+    <button id="searchBtn">Search</button>
+  </div>
+  <div id="map" aria-label="Map"></div>
+  <div class="bottom">
+    <div class="actions">
+      <button id="locate">◎ My location</button>
+      <button id="route" class="secondary">➤ Route</button>
+      <button id="reset" class="secondary">⌖ Duhok</button>
+    </div>
+    <div id="status">Map ready · Search for a place or use your location.</div>
+  </div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(() => {
+  const status = document.getElementById('status');
+  const setStatus = (s) => status.textContent = s;
+  const map = L.map('map').setView([36.867, 42.95], 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  }).addTo(map);
+
+  let currentMarker = null, destination = null, routeLine = null, userPoint = null;
+  const duhokBounds = L.latLngBounds([[36.70, 42.75],[37.02, 43.18]]);
+  function addPin(lat, lon, label) {
+    if (currentMarker) map.removeLayer(currentMarker);
+    currentMarker = L.marker([lat,lon]).addTo(map).bindPopup(label).openPopup();
+    map.setView([lat,lon], 13);
+  }
+  async function searchPlace() {
+    const q = document.getElementById('search').value.trim();
+    if (!q) return setStatus('Type a city or place to search.');
+    setStatus('Searching…');
+    try {
+      const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + encodeURIComponent(q);
+      const res = await fetch(url, {headers:{'Accept-Language':'en'}});
+      const data = await res.json();
+      if (!data.length) return setStatus('No result found. Try another spelling.');
+      const p = data[0]; destination = [Number(p.lat), Number(p.lon)];
+      addPin(destination[0], destination[1], p.display_name);
+      setStatus('Found: ' + p.display_name);
+    } catch(e) { setStatus('Search failed. Check your internet connection and try again.'); }
+  }
+  document.getElementById('searchBtn').addEventListener('click', searchPlace);
+  document.getElementById('search').addEventListener('keydown', e => { if(e.key==='Enter') searchPlace(); });
+
+  document.getElementById('locate').addEventListener('click', () => {
+    if (!navigator.geolocation) return setStatus('Location is not supported on this device.');
+    setStatus('Finding your location…');
+    navigator.geolocation.getCurrentPosition(pos => {
+      userPoint = [pos.coords.latitude, pos.coords.longitude];
+      L.circleMarker(userPoint,{radius:9,color:'#fff',weight:3,fillColor:'#1689ff',fillOpacity:1}).addTo(map).bindPopup('You are here').openPopup();
+      map.setView(userPoint, 15);
+      setStatus('Your location found.');
+    }, () => setStatus('Could not access location. Allow location permission in your browser settings.'), {enableHighAccuracy:true,timeout:12000});
+  });
+
+  document.getElementById('route').addEventListener('click', async () => {
+    if (!userPoint) return setStatus('First tap “My location”, then search for your destination.');
+    if (!destination) return setStatus('Search for a destination first.');
+    setStatus('Finding a driving route…');
+    try {
+      const url = `https://router.project-osrm.org/route/v1/driving/${userPoint[1]},${userPoint[0]};${destination[1]},${destination[0]}?overview=full&geometries=geojson`;
+      const res = await fetch(url); const data = await res.json();
+      if (!data.routes || !data.routes.length) return setStatus('No driving route found for these places.');
+      if (routeLine) map.removeLayer(routeLine);
+      routeLine = L.geoJSON(data.routes[0].geometry,{style:{color:'#087f55',weight:6,opacity:.9}}).addTo(map);
+      map.fitBounds(routeLine.getBounds(),{padding:[25,25]});
+      const km = (data.routes[0].distance/1000).toFixed(1);
+      const mins = Math.round(data.routes[0].duration/60);
+      setStatus(`Route: ${km} km · about ${mins} min driving. Check local road signs.`);
+    } catch(e) { setStatus('Could not calculate route. Please try again later.'); }
+  });
+
+  document.getElementById('reset').addEventListener('click', () => {
+    map.fitBounds(duhokBounds);
+    setStatus('Showing Duhok. Search for places or zoom out to explore Kurdistan.');
+  });
+  if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+})();
+</script>
+</body>
+</html>
